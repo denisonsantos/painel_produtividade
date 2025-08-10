@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Produtividade</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals (Slate/Stone) -->
+    <!-- Application Structure Plan: Um dashboard de página única com filtros no topo para segmentar os dados (Área, Líder, Data). O layout principal é uma grade que organiza os "big numbers" (KPIs) em cards no topo, seguidos por uma seção de gráficos para mostrar a produtividade por dia e hora, e o funil de status. A estrutura foi escolhida para permitir uma análise que vai do geral (KPIs) ao detalhado (gráficos e tabela), facilitando a identificação de tendências e gargalos. -->
+    <!-- Visualization & Content Choices: 
+        - Números Macro (KPIs) -> Goal: Informar -> Viz: Cards com números grandes -> Interaction: Nenhum, são atualizados pelos filtros -> Justification: Apresenta métricas de alto nível de forma clara e rápida -> Library: HTML/JS.
+        - Produtividade dia a dia -> Goal: Mudar/Comparar -> Viz: Gráfico de Barras e Linhas -> Interaction: Filtros de data e segmentação -> Justification: Mostra a performance diária e a distribuição dos atendimentos de forma visualmente rica -> Library: Chart.js/Canvas.
+        - Produtividade por hora -> Goal: Mudar/Comparar -> Viz: Gráfico de Linhas -> Interaction: Filtros de data e segmentação -> Justification: Permite analisar picos e horários de maior movimento ao longo do dia -> Library: Chart.js/Canvas.
+        - Status e Clientes por Funil -> Goal: Organizar/Proporções -> Viz: Gráficos de Donut -> Interaction: Filtros de segmentação -> Justification: Apresenta a distribuição percentual dos dados de forma clara -> Library: Chart.js/Canvas.
+        - Tabela Detalhada -> Goal: Organizar/Detalhar -> Viz: Tabela HTML -> Interaction: Filtros de segmentação -> Justification: Permite ver os dados brutos para análises mais profundas -> Library: HTML/JS.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc; /* slate-50 */
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 400px;
+            max-height: 50vh;
+        }
+        .kpi-card {
+            background-color: white;
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+            transition: transform 0.2s ease-in-out;
+        }
+        .kpi-card:hover {
+            transform: translateY(-4px);
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl sm:text-4xl font-bold text-slate-900">PAINEL PRODUTIVIDADE</h1>
+            <p class="text-slate-600 mt-2">Análise de Produtividade Geral e Funil de Formalização</p>
+        </header>
+        
+        <section id="filters" class="bg-white p-4 rounded-xl shadow-sm mb-8">
+            <div class="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-8 gap-4">
+                <div class="col-span-1 md:col-span-2 lg:col-span-2">
+                    <label class="block text-sm font-medium text-slate-600 mb-2">Data Atendimento</label>
+                    <input type="date" id="data-atendimento" class="w-full p-2 border border-slate-300 rounded-md shadow-sm focus:ring-slate-500 focus:border-slate-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-2">Área</label>
+                    <select id="filtro-area" class="w-full p-2 border border-slate-300 rounded-md shadow-sm focus:ring-slate-500 focus:border-slate-500">
+                        <option value="">Todos</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-2">Líder</label>
+                    <select id="filtro-lider" class="w-full p-2 border border-slate-300 rounded-md shadow-sm focus:ring-slate-500 focus:border-slate-500">
+                        <option value="">Todos</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-2">Agente</label>
+                    <select id="filtro-agente" class="w-full p-2 border border-slate-300 rounded-md shadow-sm focus:ring-slate-500 focus:border-slate-500">
+                        <option value="">Todos</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-600 mb-2">Status do Contrato</label>
+                    <select id="filtro-status-contrato" class="w-full p-2 border border-slate-300 rounded-md shadow-sm focus:ring-slate-500 focus:border-slate-500">
+                        <option value="">Todos</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <section id="kpi-cards" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4 sm:gap-6 mb-8">
+             <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Conversas Atendidas</h3>
+                <p id="kpi-conversas" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Oportunidade Integração</h3>
+                <p id="kpi-oportunidade-integracao" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Integrados</h3>
+                <p id="kpi-integrados" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Oportunidade Atualização</h3>
+                <p id="kpi-oportunidade-atualizacao" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Atualizado</h3>
+                <p id="kpi-atualizado" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Oportunidade Formalização</h3>
+                <p id="kpi-oportunidade-formalizacao" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Clientes Formalizados</h3>
+                <p id="kpi-clientes-formalizados" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+            <div class="kpi-card text-center">
+                <h3 class="text-sm font-medium text-slate-500">Valor Formalizado</h3>
+                <p id="kpi-valor-formalizado" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">-</p>
+            </div>
+        </section>
+
+        <main class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="bg-white p-4 sm:p-6 rounded-xl shadow-sm">
+                 <h2 class="text-xl font-semibold mb-4 text-slate-700">Produtividade dia a dia</h2>
+                 <div class="chart-container">
+                    <canvas id="produtividadeDiaChart"></canvas>
+                </div>
+            </div>
+            <div class="bg-white p-4 sm:p-6 rounded-xl shadow-sm">
+                <h2 class="text-xl font-semibold mb-4 text-slate-700">Produto Formalizado (por cliente)</h2>
+                <div class="chart-container flex items-center justify-center">
+                    <canvas id="produtoFormalizadoChart" class="max-w-xs"></canvas>
+                </div>
+            </div>
+            <div class="bg-white p-4 sm:p-6 rounded-xl shadow-sm">
+                <h2 class="text-xl font-semibold mb-4 text-slate-700">Produtividade média por hora</h2>
+                 <div class="chart-container">
+                    <canvas id="produtividadeHoraChart"></canvas>
+                </div>
+            </div>
+            <div class="bg-white p-4 sm:p-6 rounded-xl shadow-sm">
+                <h2 class="text-xl font-semibold mb-4 text-slate-700">Status Formalizado (por cliente)</h2>
+                 <div class="chart-container flex items-center justify-center">
+                    <canvas id="statusFormalizadoChart" class="max-w-xs"></canvas>
+                </div>
+            </div>
+        </main>
+        
+        <section id="detailed-table-section" class="mt-8 bg-white p-4 sm:p-6 rounded-xl shadow-sm">
+            <h2 class="text-xl font-semibold mb-4 text-slate-700">Tabela de Produtividade</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200">
+                    <thead class="bg-slate-50">
+                        <tr id="table-header">
+                            <!-- Cabeçalho da tabela gerado pelo JS -->
+                        </tr>
+                    </thead>
+                    <tbody id="table-body" class="bg-white divide-y divide-slate-200">
+                        <!-- Corpo da tabela gerado pelo JS -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        // Substitua ESTES VALORES pelos seus
+        const DATABRICKS_HOST = "https://dbc-e2405f17-e08a.cloud.databricks.com";
+        const WAREHOUSE_ID = "816aceff-f6a3-488f-a968-07f9c21db334";
+        const PERSONAL_ACCESS_TOKEN = "SEU_TOKEN_AQUI"; // << COLOQUE SEU TOKEN AQUI
+
+        let productivityData = [];
+        let productivityCharts = {};
+        
+        const initialQuery = "SELECT * FROM gold.bko_ytica_produtividade WHERE data_de_atendimento::date >= '2025-01-01' LIMIT 100"; // Query inicial com limite para teste
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const loadingIndicator = document.getElementById('loading-indicator');
+            loadingIndicator.style.display = 'block';
+
+            productivityData = await fetchDataFromDatabricks(initialQuery);
+            
+            loadingIndicator.style.display = 'none';
+
+            if (productivityData.length > 0) {
+                populateFilters(productivityData);
+                applyFiltersAndRender();
+            } else {
+                // Exibe uma mensagem de erro ou sem dados
+                console.error("Não foi possível carregar os dados.");
+            }
+        });
+
+        async function fetchDataFromDatabricks(queryStatement) {
+            const statementsUrl = `${DATABRICKS_HOST}/api/2.0/sql/statements`;
+            const payload = {
+                warehouse_id: WAREHOUSE_ID,
+                statement: queryStatement,
+                disposition: "INLINE"
+            };
+
+            try {
+                const response = await fetch(statementsUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${PERSONAL_ACCESS_TOKEN}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Erro na API Databricks: ${response.statusText}`);
+                }
+
+                const result = await response.json();
+                if (!result.result || !result.result.data_array) {
+                    console.error("Formato de resposta inesperado:", result);
+                    return [];
+                }
+                
+                const columnNames = result.result.schema.columns.map(col => col.name);
+                return result.result.data_array.map(row => {
+                    const rowData = {};
+                    row.forEach((value, index) => {
+                        rowData[columnNames[index]] = value;
+                    });
+                    return rowData;
+                });
+
+            } catch (error) {
+                console.error('Falha ao buscar dados da API:', error);
+                return [];
+            }
+        }
+        
+        function populateFilters(data) {
+            const getUniqueValues = (key) => [...new Set(data.map(d => d[key]))].sort();
+            
+            const areaFilter = document.getElementById('filtro-area');
+            getUniqueValues('area').forEach(val => { areaFilter.innerHTML += `<option value="${val}">${val}</option>`; });
+
+            const liderFilter = document.getElementById('filtro-lider');
+            getUniqueValues('lider').forEach(val => { liderFilter.innerHTML += `<option value="${val}">${val}</option>`; });
+            
+            const agenteFilter = document.getElementById('filtro-agente');
+            getUniqueValues('agente').forEach(val => { agenteFilter.innerHTML += `<option value="${val}">${val}</option>`; });
+
+            const statusContratoFilter = document.getElementById('filtro-status-contrato');
+            getUniqueValues('status_contrato').forEach(val => { statusContratoFilter.innerHTML += `<option value="${val}">${val}</option>`; });
+        }
+
+        function setupEventListeners() {
+            const filterInputs = ['data-atendimento', 'filtro-area', 'filtro-lider', 'filtro-agente', 'filtro-status-contrato'];
+            filterInputs.forEach(id => {
+                document.getElementById(id).addEventListener('change', applyFiltersAndRender);
+            });
+        }
+
+        function applyFiltersAndRender() {
+            const dataAtendimento = document.getElementById('data-atendimento').value;
+            const filtroArea = document.getElementById('filtro-area').value;
+            const filtroLider = document.getElementById('filtro-lider').value;
+            const filtroAgente = document.getElementById('filtro-agente').value;
+            const filtroStatusContrato = document.getElementById('filtro-status-contrato').value;
+
+            const filteredData = productivityData.filter(d => {
+                const dateMatch = !dataAtendimento || (new Date(d.data_de_atendimento).toISOString().split('T')[0] === dataAtendimento);
+                const areaMatch = !filtroArea || d.area === filtroArea;
+                const liderMatch = !filtroLider || d.lider === filtroLider;
+                const agenteMatch = !filtroAgente || d.agente === filtroAgente;
+                const statusContratoMatch = !filtroStatusContrato || d.status_contrato === filtroStatusContrato;
+                return dateMatch && areaMatch && liderMatch && agenteMatch && statusContratoMatch;
+            });
+            
+            updateKPIs(filteredData);
+            updateCharts(filteredData);
+            updateTable(filteredData);
+        }
+
+        function formatNumber(num, type = 'number') {
+            if (num === null || isNaN(num)) return '-';
+            if (type === 'currency') return 'R$ ' + new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1 }).format(num);
+            return new Intl.NumberFormat('pt-BR').format(num);
+        }
+
+        function updateKPIs(data) {
+            const sum = (arr, key) => arr.reduce((a, b) => a + (b[key] || 0), 0);
+            
+            document.getElementById('kpi-conversas').textContent = formatNumber(sum(data, 'conversas'));
+            document.getElementById('kpi-integrados').textContent = formatNumber(sum(data, 'integrados'));
+            document.getElementById('kpi-clientes-formalizados').textContent = formatNumber(sum(data, 'formalizados'));
+            document.getElementById('kpi-valor-formalizado').textContent = formatNumber(sum(data, 'valor_formalizado'), 'currency');
+            
+            document.getElementById('kpi-oportunidade-integracao').textContent = formatNumber(sum(data, 'conversas'));
+            document.getElementById('kpi-oportunidade-atualizacao').textContent = formatNumber(sum(data, 'conversas'));
+            document.getElementById('kpi-atualizado').textContent = formatNumber(sum(data, 'integrados'));
+            document.getElementById('kpi-oportunidade-formalizacao').textContent = formatNumber(sum(data, 'conversas'));
+        }
+
+        function updateCharts(data) {
+            const dataPorDia = data.reduce((acc, curr) => {
+                const dia = curr.data_atendimento;
+                if (!acc[dia]) {
+                    acc[dia] = { conversas: 0, integrados: 0, formalizados: 0 };
+                }
+                acc[dia].conversas += curr.conversas;
+                acc[dia].integrados += curr.integrados;
+                acc[dia].formalizados += curr.formalizados;
+                return acc;
+            }, {});
+
+            const dias = Object.keys(dataPorDia).sort();
+            const conversas = dias.map(d => dataPorDia[d].conversas);
+            const integrados = dias.map(d => dataPorDia[d].integrados);
+            const formalizados = dias.map(d => dataPorDia[d].formalizados);
+
+            const ctx1 = document.getElementById('produtividadeDiaChart').getContext('2d');
+            if (productivityCharts.produtividadeDiaChart) productivityCharts.produtividadeDiaChart.destroy();
+            productivityCharts.produtividadeDiaChart = new Chart(ctx1, {
+                type: 'bar',
+                data: {
+                    labels: dias,
+                    datasets: [
+                        { label: 'Atendimentos', data: conversas, backgroundColor: 'rgba(59, 130, 246, 0.7)' },
+                        { label: 'Integrados', data: integrados, backgroundColor: 'rgba(34, 197, 94, 0.7)' },
+                        { label: 'Formalizados', data: formalizados, backgroundColor: 'rgba(245, 158, 11, 0.7)' }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+            });
+
+            // Produto Formalizado
+            const produtoData = data.reduce((acc, curr) => {
+                const produto = curr.produto;
+                if (!acc[produto]) acc[produto] = 0;
+                acc[produto] += 1;
+                return acc;
+            }, {});
+            const ctx2 = document.getElementById('produtoFormalizadoChart').getContext('2d');
+            if (productivityCharts.produtoFormalizadoChart) productivityCharts.produtoFormalizadoChart.destroy();
+            productivityCharts.produtoFormalizadoChart = new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(produtoData),
+                    datasets: [{
+                        data: Object.values(produtoData),
+                        backgroundColor: ['#3b82f6', '#ef4444', '#f97316', '#22c55e']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+            
+            // Produtividade por Hora (exemplo simples)
+            const horas = ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'];
+            const dataPorHora = horas.map(h => {
+                const total = data.filter(d => d.hora === h).reduce((sum, curr) => sum + curr.conversas, 0);
+                const count = data.filter(d => d.hora === h).length;
+                return count > 0 ? total / count : 0;
+            });
+            const ctx3 = document.getElementById('produtividadeHoraChart').getContext('2d');
+            if (productivityCharts.produtividadeHoraChart) productivityCharts.produtividadeHoraChart.destroy();
+            productivityCharts.produtividadeHoraChart = new Chart(ctx3, {
+                type: 'bar',
+                data: {
+                    labels: horas,
+                    datasets: [{ label: 'Conversas por Hora', data: dataPorHora, backgroundColor: 'rgba(129, 140, 248, 0.7)' }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+            });
+
+            // Status Formalizado
+            const statusData = data.reduce((acc, curr) => {
+                const status = curr.status_contrato;
+                if (!acc[status]) acc[status] = 0;
+                acc[status] += 1;
+                return acc;
+            }, {});
+            const ctx4 = document.getElementById('statusFormalizadoChart').getContext('2d');
+            if (productivityCharts.statusFormalizadoChart) productivityCharts.statusFormalizadoChart.destroy();
+            productivityCharts.statusFormalizadoChart = new Chart(ctx4, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(statusData),
+                    datasets: [{
+                        data: Object.values(statusData),
+                        backgroundColor: ['#10b981', '#f59e0b', '#ef4444']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        }
+
+        function updateTable(data) {
+            const headerContainer = document.getElementById('table-header');
+            const bodyContainer = document.getElementById('table-body');
+            headerContainer.innerHTML = '';
+            bodyContainer.innerHTML = '';
+
+            if (data.length === 0) return;
+
+            const headers = ['data_atendimento', 'lider', 'agente', 'conversas', 'integrados', 'formalizados', 'valor_formalizado', 'produto', 'status_contrato'];
+            headers.forEach(h => {
+                const th = document.createElement('th');
+                th.scope = 'col';
+                th.className = 'px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider';
+                th.textContent = h.replace(/_/g, ' ');
+                headerContainer.appendChild(th);
+            });
+
+            data.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50';
+                headers.forEach(header => {
+                    const td = document.createElement('td');
+                    td.className = 'px-6 py-4 whitespace-nowrap text-sm text-slate-600';
+                    let value = row[header];
+                    if (header.includes('valor')) {
+                        value = 'R$ ' + new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2 }).format(value);
+                    } else if (typeof value === 'number') {
+                        value = new Intl.NumberFormat('pt-BR').format(value);
+                    }
+                    td.textContent = value === null || value === undefined ? '-' : value;
+                    tr.appendChild(td);
+                });
+                bodyContainer.appendChild(tr);
+            });
+        }
+    </script>
+</body>
+</html>
